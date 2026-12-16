@@ -15,8 +15,8 @@ namespace ProTVYouTubeRelay
         [Tooltip("Turn the relay on or off.")]
         public bool enableRelay = true;
 
-        [Tooltip("Address of the Cloudflare Worker (set it in the inspector, then click Install).")]
-        public string relayBaseUrl = "https://your-worker.your-name.workers.dev";
+        [Tooltip("Address of the Cloudflare Worker. Change it in the inspector, then click Rebuild Link Tables.")]
+        public string relayBaseUrl = "https://tv.ytfix.workers.dev";
 
         [Tooltip("If a YouTube link has neither started nor reported an error this many seconds after it was loaded, use the relay anyway. 0 = off.")]
         public float silentFailSeconds = 15f;

@@ -2803,8 +2803,8 @@ MonoBehaviour:
       Data: 139|UnityEngine.TooltipAttribute, UnityEngine.CoreModule
     - Name: tooltip
       Entry: 1
-      Data: Address of the Cloudflare Worker (set it in the inspector, then click
-        Install).
+      Data: Address of the Cloudflare Worker. Change it in the inspector, then click
+        Rebuild Link Tables.
     - Name: 
       Entry: 8
       Data: 

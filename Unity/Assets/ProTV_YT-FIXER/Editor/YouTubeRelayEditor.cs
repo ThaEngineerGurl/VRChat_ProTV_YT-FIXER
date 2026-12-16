@@ -15,7 +15,7 @@ namespace ProTVYouTubeRelay.EditorTools
 {
     public static class YouTubeRelayTools
     {
-        public const string DefaultBase = "https://your-worker.your-name.workers.dev";
+        public const string DefaultBase = "https://tv.ytfix.workers.dev";
         public const string ObjectName = "ProTV YT-FIXER";
         public const string AddressPref = "ProTVYTFixer.WorkerAddress";
         public const int TableAB = 65536;
@@ -49,27 +49,18 @@ namespace ProTVYouTubeRelay.EditorTools
             }
 
             var relays = FindRelays();
-            string known = KnownAddress(relays);
             int built = 0;
-            int waiting = 0;
             foreach (var r in relays)
             {
-                string b = IsRealBase(r.relayBaseUrl) ? NormalizeBase(r.relayBaseUrl) : known;
-                if (!IsRealBase(b))
-                {
-                    waiting++;
-                    continue;
-                }
-
-                if (TablesBuiltFor(r, b)) continue;
-                r.relayBaseUrl = b;
+                if (r.tv == null) continue;
+                if (IsInstalled(r)) continue;
+                r.relayBaseUrl = KnownAddress(relays);
                 Generate(r);
                 built++;
             }
 
             if (relays.Count > 0) Selection.activeGameObject = relays[0].gameObject;
-            if (waiting > 0) Debug.LogWarning(P + "Added to " + added + " ProTV player(s). Select '" + ObjectName + "', paste the address of your Cloudflare Worker and click Install.");
-            else Debug.Log(P + "Installed on " + relays.Count + " ProTV player(s): " + added + " added, " + built + " link table set(s) built. Save the scene.");
+            Debug.Log(P + "Installed on " + relays.Count + " ProTV player(s): " + added + " added, " + built + " link table set(s) built. Save the scene.");
         }
 
         [MenuItem("Tools/ProTV YT-FIXER/Add To Selected ProTV")]
@@ -104,7 +95,10 @@ namespace ProTVYouTubeRelay.EditorTools
             }
 
             var relay = AddRelay(tv);
-            if (relay != null) Selection.activeGameObject = relay.gameObject;
+            if (relay == null) return;
+            relay.relayBaseUrl = KnownAddress(FindRelays());
+            Generate(relay);
+            Selection.activeGameObject = relay.gameObject;
         }
 
         [MenuItem("Tools/ProTV YT-FIXER/Rebuild Link Tables")]
@@ -222,7 +216,14 @@ namespace ProTVYouTubeRelay.EditorTools
                 Commit(r);
                 if (alreadyDone != null) alreadyDone.Add(r.GetInstanceID());
                 wired++;
-                Debug.Log(P + "Linked to '" + GetPath(tv.transform) + "'. Select '" + go.name + "', paste the address of your Cloudflare Worker and click Install.");
+                if (!PrefabUtility.IsPartOfPrefabInstance(go) && !IsInstalled(r))
+                {
+                    r.relayBaseUrl = KnownAddress(relays);
+                    Generate(r);
+                }
+
+                if (IsInstalled(r)) Debug.Log(P + "Linked to '" + GetPath(tv.transform) + "' and installed with " + r.relayBaseUrl + ". Save the scene.");
+                else Debug.Log(P + "Linked to '" + GetPath(tv.transform) + "'. Select '" + go.name + "' and click Install.");
             }
 
             return wired;
@@ -231,9 +232,10 @@ namespace ProTVYouTubeRelay.EditorTools
         public static void Generate(YouTubeRelay relay)
         {
             string b = NormalizeBase(relay.relayBaseUrl);
+            if (b.Length == 0) b = DefaultBase;
             if (!IsRealBase(b))
             {
-                Debug.LogError(P + "Set the address of your Cloudflare Worker first (https://...workers.dev).");
+                Debug.LogError(P + "'" + b + "' is not a Worker address (https://...workers.dev).");
                 return;
             }
 
@@ -277,7 +279,7 @@ namespace ProTVYouTubeRelay.EditorTools
         public static bool IsRealBase(string b)
         {
             b = NormalizeBase(b);
-            if (b.Length < 12 || b == DefaultBase) return false;
+            if (b.Length < 12) return false;
             return b.StartsWith("https://") || b.StartsWith("http://");
         }
 
@@ -290,15 +292,36 @@ namespace ProTVYouTubeRelay.EditorTools
             return r.urlsP[0] != null && r.urlsP[0].Get() == b + "/p/0.m3u8";
         }
 
+        public static bool IsInstalled(YouTubeRelay r)
+        {
+            return IsRealBase(r.relayBaseUrl) && TablesBuiltFor(r, r.relayBaseUrl);
+        }
+
         public static string KnownAddress(List<YouTubeRelay> relays)
         {
             foreach (var r in relays)
             {
-                if (IsRealBase(r.relayBaseUrl)) return NormalizeBase(r.relayBaseUrl);
+                if (IsInstalled(r)) return NormalizeBase(r.relayBaseUrl);
             }
 
             string saved = EditorPrefs.GetString(AddressPref, "");
-            return IsRealBase(saved) ? NormalizeBase(saved) : "";
+            return IsRealBase(saved) ? NormalizeBase(saved) : DefaultBase;
+        }
+
+        public static string SuggestedAddress(YouTubeRelay relay)
+        {
+            if (IsInstalled(relay)) return NormalizeBase(relay.relayBaseUrl);
+            return KnownAddress(FindRelays());
+        }
+
+        public static string HostOf(string b)
+        {
+            b = NormalizeBase(b);
+            int i = b.IndexOf("://");
+            if (i >= 0) b = b.Substring(i + 3);
+            int j = b.IndexOf('/');
+            if (j >= 0) b = b.Substring(0, j);
+            return b;
         }
 
         public static int CountFreeTVs()
@@ -557,10 +580,11 @@ namespace ProTVYouTubeRelay.EditorTools
             var relay = (YouTubeRelay)target;
             if (baseField == null)
             {
-                baseField = YouTubeRelayTools.IsRealBase(relay.relayBaseUrl) ? relay.relayBaseUrl : EditorPrefs.GetString(YouTubeRelayTools.AddressPref, "");
+                baseField = YouTubeRelayTools.SuggestedAddress(relay);
             }
 
-            bool installed = YouTubeRelayTools.IsRealBase(relay.relayBaseUrl) && YouTubeRelayTools.TablesBuiltFor(relay, relay.relayBaseUrl);
+            bool installed = YouTubeRelayTools.IsInstalled(relay);
+            bool shared = YouTubeRelayTools.NormalizeBase(relay.relayBaseUrl) == YouTubeRelayTools.DefaultBase;
 
             EditorGUILayout.LabelField("ProTV YT-FIXER by DjayLSD", EditorStyles.boldLabel);
             if (relay.tv == null)
@@ -574,14 +598,14 @@ namespace ProTVYouTubeRelay.EditorTools
             }
             else if (!installed)
             {
-                EditorGUILayout.HelpBox("Paste the address of your Cloudflare Worker and click Install.", MessageType.Warning);
+                EditorGUILayout.HelpBox("Click Install. It uses the shared Worker of DjayLSD unless you paste the address of your own Cloudflare Worker below.", MessageType.Warning);
             }
             else
             {
-                EditorGUILayout.HelpBox("Installed. YouTube links that fail in this ProTV player are played through " + relay.relayBaseUrl, MessageType.Info);
+                EditorGUILayout.HelpBox("Installed. YouTube links that fail in this ProTV player are played through " + relay.relayBaseUrl + (shared ? "\nThis is the shared Worker of DjayLSD: free, with one daily allowance for all worlds together. For a busy world, deploy your own Worker, paste its address below and click Rebuild Link Tables." : ""), MessageType.Info);
             }
 
-            baseField = EditorGUILayout.TextField(new GUIContent("Worker Address", "The https address of your Cloudflare Worker, for example https://tv.your-name.workers.dev"), baseField);
+            baseField = EditorGUILayout.TextField(new GUIContent("Worker Address", "The https address of the Cloudflare Worker. Default: the shared Worker of DjayLSD. Your own looks like https://tv.your-name.workers.dev"), baseField);
             if (!string.IsNullOrEmpty(baseField) && baseField.Trim().StartsWith("http://"))
             {
                 EditorGUILayout.HelpBox("Quest and iOS need an https address.", MessageType.Warning);
@@ -592,7 +616,7 @@ namespace ProTVYouTubeRelay.EditorTools
                 string b = YouTubeRelayTools.NormalizeBase(baseField);
                 if (!YouTubeRelayTools.IsRealBase(b))
                 {
-                    Debug.LogError("[YT-FIXER] Enter the https address of your Cloudflare Worker first.");
+                    Debug.LogError("[YT-FIXER] That is not a Worker address (https://...workers.dev).");
                 }
                 else
                 {
@@ -632,7 +656,7 @@ namespace ProTVYouTubeRelay.EditorTools
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Link tables", Count(relay.urlsA) + " + " + Count(relay.urlsB) + " + " + Count(relay.urlsP) + " of " + YouTubeRelayTools.TableAB + " + " + YouTubeRelayTools.TableAB + " + " + YouTubeRelayTools.TableP);
-            EditorGUILayout.HelpBox("Visitors need 'Allow Untrusted URLs' on. For Public and Group Public instances, add the domain of your Worker to the world's Video Player Allowed Domains on the VRChat website.", MessageType.Info);
+            EditorGUILayout.HelpBox("Visitors need 'Allow Untrusted URLs' on. For Public and Group Public instances, add " + YouTubeRelayTools.HostOf(installed ? relay.relayBaseUrl : baseField) + " to the world's Video Player Allowed Domains on the VRChat website.", MessageType.Info);
         }
 
         private static int Count(VRCUrl[] t)
