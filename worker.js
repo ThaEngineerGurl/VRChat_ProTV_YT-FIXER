@@ -451,7 +451,7 @@ export class RelayState extends DurableObject {
   async health() {
     const meta = (await this.st.get("meta")) || { count: 0 };
     const c = this.counters;
-    return "protv youtube relay (cloudflare)\nslots: " + meta.count + " of " + NUM_SLOTS + "\nexchanges: " + c.exchanges + " (merged " + c.merged + ")\nlookups ok: " + c.lookupsOk + "\nlookups refused by youtube: " + c.lookupsRefused + "\nlookups failed: " + c.lookupsFailed + "\nplaylist requests: " + c.plays + "\ncounting for: " + Math.round(now() - c.since) + " s\n";
+    return "ProTV YT-FIXER by DjayLSD\nslots: " + meta.count + " of " + NUM_SLOTS + "\nexchanges: " + c.exchanges + " (merged " + c.merged + ")\nlookups ok: " + c.lookupsOk + "\nlookups refused by youtube: " + c.lookupsRefused + "\nlookups failed: " + c.lookupsFailed + "\nplaylist requests: " + c.plays + "\ncounting for: " + Math.round(now() - c.since) + " s\n";
   }
 }
 
